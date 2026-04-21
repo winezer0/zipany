@@ -20,8 +20,8 @@ const (
 	AppName      = "zipany"
 	AppShortDesc = "file zip tool"
 	AppLongDesc  = "file zip tool"
-	AppVersion   = "0.0.1"
-	BuildDate    = "2026-04-20"
+	AppVersion   = "0.0.2"
+	BuildDate    = "2026-04-29"
 )
 
 // Options 命令行选项结构
@@ -89,7 +89,7 @@ func InitOptionsArgs(minimumParams int) (*Options, *flags.Parser) {
 
 	// 初始化日志器
 	logCfg := logging.NewLogConfig(opts.LogLevel, opts.LogFile, opts.ConsoleFormat)
-	if err := logging.InitLogger(logCfg); err != nil {
+	if err := logging.InitDefaultLogger(logCfg); err != nil {
 		fmt.Printf("Failed to initialize logger: %v\n", err)
 		os.Exit(1)
 	}
