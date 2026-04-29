@@ -248,15 +248,16 @@ func addFileToTar(tarWriter *tar.Writer, filePath, relPath string, info os.FileI
 	}
 
 	// 写入文件内容
+	// 使用 io.CopyN 限制写入字节数不超过 header.Size，防止文件在打包时被追加导致 write too long 错误
 	if bar != nil && !isSpinner {
-		// 如果是字节进度条，使用 io.Copy 并更新进度
+		// 如果是字节进度条，使用 io.CopyN 并更新进度
 		writer := io.MultiWriter(tarWriter, bar)
-		if _, err := io.Copy(writer, file); err != nil {
+		if _, err := io.CopyN(writer, file, header.Size); err != nil && err != io.EOF {
 			return fmt.Errorf("write the file content error: %w", err)
 		}
 	} else {
 		// 普通写入
-		if _, err := io.Copy(tarWriter, file); err != nil {
+		if _, err := io.CopyN(tarWriter, file, header.Size); err != nil && err != io.EOF {
 			return fmt.Errorf("write the file content error: %w", err)
 		}
 		// 如果是 spinner，增加计数

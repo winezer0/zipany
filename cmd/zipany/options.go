@@ -20,7 +20,7 @@ const (
 	AppName      = "zipany"
 	AppShortDesc = "file zip tool"
 	AppLongDesc  = "file zip tool"
-	AppVersion   = "0.0.2"
+	AppVersion   = "0.0.3"
 	BuildDate    = "2026-04-29"
 )
 

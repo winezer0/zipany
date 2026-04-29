@@ -2,7 +2,6 @@ package main
 
 import (
 	"fmt"
-	"os"
 	"zipany/internal/archiver"
 
 	"github.com/winezer0/xutils/logging"
@@ -25,7 +24,7 @@ func main() {
 		// 执行打包
 		runCfg, err := archiver.NewPackConfig(opts.SourcePath, opts.OutputFile, opts.SkipEmptyDirs, opts.WhiteListMode, preset.StoredExt, preset.IgnoreExt, preset.IgnoreDir)
 		if err != nil {
-			logging.Fatal("init pack config error: %v", err)
+			logging.Fatalf("init pack config error: %v", err)
 		}
 
 		// 设置是否显示进度条
@@ -33,14 +32,13 @@ func main() {
 
 		result, err := archiver.CreateTarGz(runCfg)
 		if err != nil {
-			logging.Fatal("run create tar gz error: %v", err)
+			logging.Fatalf("run create tar gz error: %v", err)
 		}
 
 		// 校验输出文件
 		fileSize, err := archiver.VerifyOutput(result.OutputFile)
 		if err != nil {
-			fmt.Fprintf(os.Stderr, "verify output error: %v\n", err)
-			os.Exit(1)
+			logging.Fatalf("verify output error: %v\n", err)
 		}
 
 		// 输出结果
@@ -49,7 +47,5 @@ func main() {
 		fmt.Printf("  File Size: %s\n", utils.FormatFileSize(fileSize))
 		fmt.Printf("  File Nums: %d\n", result.FileCount)
 		fmt.Printf("  Dirs Nums: %d\n", result.DirCount)
-
 	}
-
 }
