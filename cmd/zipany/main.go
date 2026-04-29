@@ -22,13 +22,21 @@ func main() {
 		preset := initPresetConfig(opts.Preset, opts.ConfigPath)
 
 		// 执行打包
-		runCfg, err := archiver.NewPackConfig(opts.SourcePath, opts.OutputFile, opts.SkipEmptyDirs, opts.WhiteListMode, preset.StoredExt, preset.IgnoreExt, preset.IgnoreDir)
+		runCfg, err := archiver.NewPackConfig(
+			opts.SourcePath,
+			opts.OutputFile,
+			opts.SkipEmptyDirs,
+			opts.WhiteListMode,
+			opts.IgnoreErrors,
+			opts.NoBar,
+			opts.SplitFile,
+			preset.StoredExt,
+			preset.IgnoreExt,
+			preset.IgnoreDir,
+		)
 		if err != nil {
 			logging.Fatalf("init pack config error: %v", err)
 		}
-
-		// 设置是否显示进度条
-		runCfg.ShowProgress = !opts.NoBar
 
 		result, err := archiver.CreateTarGz(runCfg)
 		if err != nil {
@@ -47,5 +55,8 @@ func main() {
 		fmt.Printf("  File Size: %s\n", utils.FormatFileSize(fileSize))
 		fmt.Printf("  File Nums: %d\n", result.FileCount)
 		fmt.Printf("  Dirs Nums: %d\n", result.DirCount)
+		if result.SkipCount > 0 {
+			fmt.Printf("  Skip Nums: %d (check warnings above)\n", result.SkipCount)
+		}
 	}
 }

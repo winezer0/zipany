@@ -84,7 +84,13 @@ func (f *FileFilter) CountFiles(sourcePath string) int64 {
 			return walkErr
 		}
 
-		if !f.ShouldInclude(info) {
+		relPath, err := filepath.Rel(sourcePath, path)
+		if err != nil {
+			return nil
+		}
+
+		// 根目录不能被过滤
+		if relPath != "." && !f.ShouldInclude(info) {
 			if info.IsDir() {
 				return filepath.SkipDir
 			}
@@ -95,8 +101,7 @@ func (f *FileFilter) CountFiles(sourcePath string) int64 {
 			return nil
 		}
 
-		relPath, err := filepath.Rel(sourcePath, path)
-		if err != nil || relPath == "." {
+		if relPath == "." {
 			return nil
 		}
 

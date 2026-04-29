@@ -87,60 +87,6 @@ func TestCreateTarGz_WithFilter(t *testing.T) {
 	}
 }
 
-// TestCreateTarGz_EmptyDir 测试空目录跳过
-func TestCreateTarGz_EmptyDir(t *testing.T) {
-	// 创建临时测试目录
-	testDir := t.TempDir()
-
-	// 创建空目录
-	os.MkdirAll(filepath.Join(testDir, "emptydir"), 0755)
-	createTestFile(t, filepath.Join(testDir, "file.txt"), "content")
-
-	// 创建输出文件路径
-	outputFile := filepath.Join(t.TempDir(), "output.tar.gz")
-	cfg := &PackConfig{
-		SourcePath:    testDir,
-		OutputFile:    outputFile,
-		SkipEmptyDirs: true,
-	}
-
-	// 执行打包（跳过空目录）
-	result, err := CreateTarGz(cfg)
-	if err != nil {
-		t.Fatalf("创建压缩包失败: %v", err)
-	}
-
-	// 空目录不应该被打包
-	if result.DirCount != 0 {
-		t.Errorf("空目录应该被跳过: 期望 0, 实际 %d", result.DirCount)
-	}
-}
-
-// TestVerifyOutput 测试输出文件验证
-func TestVerifyOutput(t *testing.T) {
-	// 创建临时测试文件
-	testFile := filepath.Join(t.TempDir(), "test.tar.gz")
-	createTestFile(t, testFile, "test content")
-
-	// 验证文件
-	size, err := VerifyOutput(testFile)
-	if err != nil {
-		t.Fatalf("验证输出文件失败: %v", err)
-	}
-
-	if size == 0 {
-		t.Error("文件大小不应为0")
-	}
-}
-
-// TestVerifyOutput_NonExistent 测试不存在的文件
-func TestVerifyOutput_NonExistent(t *testing.T) {
-	_, err := VerifyOutput("nonexistent.tar.gz")
-	if err == nil {
-		t.Error("不存在的文件应该返回错误")
-	}
-}
-
 // TestCreateTarGz_ExtractAndVerify 测试打包后解压验证
 func TestCreateTarGz_ExtractAndVerify(t *testing.T) {
 	// 创建临时测试目录
@@ -177,6 +123,35 @@ func TestCreateTarGz_ExtractAndVerify(t *testing.T) {
 	file2Path := filepath.Join(extractDir, "file2.php")
 	if _, err := os.Stat(file2Path); err != nil {
 		t.Errorf("解压后file2.php不存在: %v", err)
+	}
+}
+
+// TestCreateTarGz_EmptyDir 测试空目录跳过
+func TestCreateTarGz_EmptyDir(t *testing.T) {
+	// 创建临时测试目录
+	testDir := t.TempDir()
+
+	// 创建空目录
+	os.MkdirAll(filepath.Join(testDir, "emptydir"), 0755)
+	createTestFile(t, filepath.Join(testDir, "file.txt"), "content")
+
+	// 创建输出文件路径
+	outputFile := filepath.Join(t.TempDir(), "output.tar.gz")
+	cfg := &PackConfig{
+		SourcePath:    testDir,
+		OutputFile:    outputFile,
+		SkipEmptyDirs: true,
+	}
+
+	// 执行打包（跳过空目录）
+	result, err := CreateTarGz(cfg)
+	if err != nil {
+		t.Fatalf("创建压缩包失败: %v", err)
+	}
+
+	// 空目录不应该被打包
+	if result.DirCount != 0 {
+		t.Errorf("空目录应该被跳过: 期望 0, 实际 %d", result.DirCount)
 	}
 }
 

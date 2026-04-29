@@ -20,7 +20,7 @@ const (
 	AppName      = "zipany"
 	AppShortDesc = "file zip tool"
 	AppLongDesc  = "file zip tool"
-	AppVersion   = "0.0.3"
+	AppVersion   = "0.0.4"
 	BuildDate    = "2026-04-29"
 )
 
@@ -45,8 +45,14 @@ type Options struct {
 	// SkipEmptyDirs
 	SkipEmptyDirs bool `long:"se" description:"skip empty dirs"`
 
+	// IgnoreErrors 忽略错误文件和目录
+	IgnoreErrors bool `short:"I" long:"ignore" description:"ignore errors (e.g. permission denied) and skip error files/dirs"`
+
+	// SplitFile 分片大小 (MB)
+	SplitFile int `short:"S" long:"split" description:"Max split archive size in MB (default: 0 for no split)" default:"0"`
+
 	// NoBar 不显示进度条
-	NoBar bool `short:"n" long:"no-bar" description:"don't show progress bar"`
+	NoBar bool `short:"n" long:"nobar" description:"don't show progress bar"`
 
 	Version bool `short:"v" long:"version" description:"output version information"`
 	// Log configuration

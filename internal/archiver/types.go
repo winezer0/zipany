@@ -14,6 +14,8 @@ type PackConfig struct {
 	OutputFile string
 	// SkipEmptyDirs 是否跳过空目录
 	SkipEmptyDirs bool
+	// IgnoreErrors 是否跳过读取错误的目录/文件
+	IgnoreErrors bool
 	// WhiteListMode 白名单模式（使用StoredExt）
 	WhiteListMode bool
 	// 过滤规则（从配置文件或预设加载）
@@ -22,6 +24,8 @@ type PackConfig struct {
 	IgnoreDir []string
 	// ShowProgress 是否显示进度条
 	ShowProgress bool
+	// SplitSize 分片大小，单位字节，0表示不分片
+	SplitSize int64
 }
 
 // NewDefaultPackConfig 创建默认应用配置（不依赖配置文件）
@@ -54,7 +58,7 @@ func NewPackConfigSimple(sourcePath, outputFile string, whiteListMode bool) (*Pa
 }
 
 // NewPackConfig 简单的构造函数
-func NewPackConfig(sourcePath, outputFile string, skipEmptyDirs, enWhite bool, storedExt, ignoreExt, ignoreDir []string) (*PackConfig, error) {
+func NewPackConfig(sourcePath, outputFile string, skipEmptyDirs, enWhite, ignoreErrors, noBar bool, splitMB int, storedExt, ignoreExt, ignoreDir []string) (*PackConfig, error) {
 	// 规范化路径
 	sourcePath = filepath.Clean(sourcePath)
 	outputFile = filepath.Clean(outputFile)
@@ -65,15 +69,22 @@ func NewPackConfig(sourcePath, outputFile string, skipEmptyDirs, enWhite bool, s
 		return nil, fmt.Errorf("source path does not exist: %w", err)
 	}
 
+	var splitSize int64
+	if splitMB > 0 {
+		splitSize = int64(splitMB) * 1024 * 1024
+	}
+
 	return &PackConfig{
 		SourcePath:    sourcePath,
 		OutputFile:    outputFile,
 		SkipEmptyDirs: skipEmptyDirs,
 		WhiteListMode: enWhite,
+		IgnoreErrors:  ignoreErrors,
 		StoredExt:     storedExt,
 		IgnoreExt:     ignoreExt,
 		IgnoreDir:     ignoreDir,
-		ShowProgress:  true,
+		ShowProgress:  !noBar,
+		SplitSize:     splitSize,
 	}, nil
 }
 
@@ -87,4 +98,6 @@ type PackResult struct {
 	FileCount int
 	// DirCount 打包的目录数量
 	DirCount int
+	// SkipCount 跳过或失败的文件数量
+	SkipCount int
 }

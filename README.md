@@ -44,6 +44,35 @@ zipany -s ./project -o ./project.tar.gz -p php
 zipany -s ./project -o ./project.tar.gz -p "ext:php,tpl,vue"  -w
 
 ```
+### 分片压缩
+
+因为 gzip 的压缩字典是跨文件的，要直接生成完全独立的可单独解压的多个 .tar.gz 较为复杂，且在很多场景下解压并不兼容。
+
+流级别分片可以将输出的压缩包自动截断为 .part1 , .part2 等文件，解压前只需要用 cat archive.tar.gz.part* > archive.tar.gz 合并即可。
+
+```
+# 生成普通不分片压缩包
+zipany -s /path/to/source -o output.tar.gz
+
+# 将压缩包限制在最大 100MB，如果超出则会生成 output.tar.gz.part1, output.tar.gz.part2 ...
+zipany -s /path/to/source -o output.tar.gz -S 100
+```
+
+### 解压分片压缩包方法（系统内置）： 
+
+#### Windows 命令行：
+```
+copy /b output.tar.gz.part* output.tar.gz
+
+tar -xzf output.tar.gz
+```
+
+#### Linux/Mac 命令行：
+```
+cat output.tar.gz.part* > output.tar.gz
+tar -xzf output.tar.gz
+
+```
 
 ### 生成默认配置文件
 

@@ -4,13 +4,13 @@ import (
 	"archive/tar"
 	"compress/gzip"
 	"fmt"
+	"github.com/schollz/progressbar/v3"
+	"github.com/winezer0/xutils/logging"
+	"github.com/winezer0/xutils/progress"
+	"github.com/winezer0/xutils/utils"
 	"io"
 	"os"
 	"path/filepath"
-
-	"github.com/schollz/progressbar/v3"
-	"github.com/winezer0/xutils/progress"
-	"github.com/winezer0/xutils/utils"
 )
 
 // CreateTarGz 创建 tar.gz 压缩包
@@ -33,11 +33,25 @@ func CreateTarGz(runCfg *PackConfig) (*PackResult, error) {
 	if err != nil {
 		return nil, fmt.Errorf("source path does not exist: %w", err)
 	}
+	// 打包的是目录路径
+	isDir := sourceInfo.IsDir()
+	// 分片模式
+	isFragmentMode := runCfg.SplitSize > 0
 
-	// 创建输出文件
-	outFile, err := os.Create(outputFile)
-	if err != nil {
-		return nil, fmt.Errorf("创建输出文件失败: %w", err)
+	// 使用支持分片的写入器
+	var outFile io.WriteCloser
+	if isFragmentMode {
+		splitWriter, err := NewSplitWriter(outputFile, runCfg.SplitSize)
+		if err != nil {
+			return nil, fmt.Errorf("failed to create the fragmented output file: %w", err)
+		}
+		outFile = splitWriter
+	} else {
+		file, err := os.Create(outputFile)
+		if err != nil {
+			return nil, fmt.Errorf("failed to create the output file: %w", err)
+		}
+		outFile = file
 	}
 	defer outFile.Close()
 
@@ -54,7 +68,6 @@ func CreateTarGz(runCfg *PackConfig) (*PackResult, error) {
 	}
 
 	var bar *progressbar.ProgressBar
-	isDir := sourceInfo.IsDir()
 
 	// 统计文件总数以显示进度
 	totalCount := int64(0)
@@ -82,13 +95,18 @@ func CreateTarGz(runCfg *PackConfig) (*PackResult, error) {
 		err = processDirectory(runCfg, sourcePath, tarWriter, fileFilter, result, bar, totalCount > 0)
 	} else {
 		// 处理单个文件
-		err = processSingleFile(sourcePath, tarWriter, result, bar, false)
+		err = processSingleFile(runCfg, sourcePath, tarWriter, result, bar, false)
 	}
 
 	if err != nil {
 		// 清理可能生成的不完整文件
-		os.Remove(outputFile)
-		return nil, fmt.Errorf("打包失败: %w", err)
+		if isFragmentMode {
+			// 清理所有分片 (在实际场景中可能需要记录生成的分片列表来精准清理，这里简化为打印日志或依赖用户手动清理，也可以尝试清理第一个分片)
+			os.Remove(outputFile + ".part1")
+		} else {
+			os.Remove(outputFile)
+		}
+		return nil, fmt.Errorf("packaging failed: %w", err)
 	}
 
 	// 关闭 writers 以刷新缓冲区
@@ -103,27 +121,30 @@ func CreateTarGz(runCfg *PackConfig) (*PackResult, error) {
 	}
 
 	// 获取输出文件大小
-	fileInfo, err := os.Stat(outputFile)
-	if err != nil {
-		return nil, fmt.Errorf("obtain the info of the output file error: %w", err)
+	if isFragmentMode {
+		// 对于分片情况，FileSize 设为分片总大小或暂时标记为0
+		result.FileSize = 0
+		result.OutputFile = outputFile + ".part1 (and more)"
+	} else {
+		fileInfo, err := os.Stat(outputFile)
+		if err != nil {
+			return nil, fmt.Errorf("obtain the info of the output file error: %w", err)
+		}
+		result.FileSize = fileInfo.Size()
 	}
-	result.FileSize = fileInfo.Size()
 
 	return result, nil
-}
-
-// isOutputFile 检查路径是否是输出文件（避免把输出文件打包进去）
-func isOutputFile(path, outputFile string) bool {
-	// 规范化路径后比较
-	cleanPath := filepath.Clean(path)
-	cleanOutput := filepath.Clean(outputFile)
-	return cleanPath == cleanOutput
 }
 
 // processDirectory 处理目录压缩
 func processDirectory(runCfg *PackConfig, sourcePath string, tarWriter *tar.Writer, fileFilter *FileFilter, result *PackResult, bar *progressbar.ProgressBar, isSpinner bool) error {
 	return filepath.Walk(sourcePath, func(path string, info os.FileInfo, walkErr error) error {
 		if walkErr != nil {
+			if runCfg.IgnoreErrors {
+				logging.Warnf("Skip path due to error: %s, error: %v", path, walkErr)
+				result.SkipCount++
+				return nil
+			}
 			return walkErr
 		}
 
@@ -133,8 +154,15 @@ func processDirectory(runCfg *PackConfig, sourcePath string, tarWriter *tar.Writ
 			return nil
 		}
 
+		// 计算相对路径
+		relPath, err := filepath.Rel(sourcePath, path)
+		if err != nil {
+			return fmt.Errorf("failed to calculate the relative path: %w", err)
+		}
+
 		// 检查是否应该包含此文件/目录
-		if !fileFilter.ShouldInclude(info) {
+		// 根目录不能被过滤，否则会导致整个打包过程被跳过
+		if relPath != "." && !fileFilter.ShouldInclude(info) {
 			// 如果是目录且不包含，则跳过整个子树
 			if info.IsDir() {
 				return filepath.SkipDir
@@ -145,12 +173,6 @@ func processDirectory(runCfg *PackConfig, sourcePath string, tarWriter *tar.Writ
 		// 处理软链接
 		if info.Mode()&os.ModeSymlink != 0 {
 			return nil
-		}
-
-		// 计算相对路径
-		relPath, err := filepath.Rel(sourcePath, path)
-		if err != nil {
-			return fmt.Errorf("计算相对路径失败: %w", err)
 		}
 
 		// 跳过根目录本身
@@ -166,7 +188,7 @@ func processDirectory(runCfg *PackConfig, sourcePath string, tarWriter *tar.Writ
 			if runCfg.SkipEmptyDirs {
 				isEmpty, err := isDirEmpty(path)
 				if err != nil {
-					return fmt.Errorf("检查目录是否为空失败: %w", err)
+					return fmt.Errorf("failed to check if the directory is empty: %w", err)
 				}
 				if isEmpty {
 					return filepath.SkipDir
@@ -180,7 +202,7 @@ func processDirectory(runCfg *PackConfig, sourcePath string, tarWriter *tar.Writ
 				Typeflag: tar.TypeDir,
 			}
 			if err := tarWriter.WriteHeader(header); err != nil {
-				return fmt.Errorf("写入目录头失败: %w", err)
+				return fmt.Errorf("failed to write to the directory header: %w", err)
 			}
 			result.DirCount++
 			if bar != nil && isSpinner {
@@ -191,6 +213,12 @@ func processDirectory(runCfg *PackConfig, sourcePath string, tarWriter *tar.Writ
 
 		// 添加文件条目
 		if err := addFileToTar(tarWriter, path, relPath, info, bar, isSpinner); err != nil {
+			if runCfg.IgnoreErrors {
+				// 在终端输出警告并跳过，而不是中断整个打包过程
+				logging.Warnf("Skip file: %s, error: %v", path, err)
+				result.SkipCount++
+				return nil
+			}
 			return err
 		}
 		result.FileCount++
@@ -199,9 +227,14 @@ func processDirectory(runCfg *PackConfig, sourcePath string, tarWriter *tar.Writ
 }
 
 // processSingleFile 处理单个文件压缩
-func processSingleFile(filePath string, tarWriter *tar.Writer, result *PackResult, bar *progressbar.ProgressBar, isSpinner bool) error {
+func processSingleFile(runCfg *PackConfig, filePath string, tarWriter *tar.Writer, result *PackResult, bar *progressbar.ProgressBar, isSpinner bool) error {
 	info, err := os.Stat(filePath)
 	if err != nil {
+		if runCfg.IgnoreErrors {
+			logging.Warnf("Skip single file: %s, error: %v", filePath, err)
+			result.SkipCount++
+			return nil
+		}
 		return err
 	}
 
@@ -211,6 +244,11 @@ func processSingleFile(filePath string, tarWriter *tar.Writer, result *PackResul
 
 	// 添加文件条目
 	if err := addFileToTar(tarWriter, filePath, relPath, info, bar, isSpinner); err != nil {
+		if runCfg.IgnoreErrors {
+			logging.Warnf("Skip single file: %s, error: %v", filePath, err)
+			result.SkipCount++
+			return nil
+		}
 		return err
 	}
 	result.FileCount++
