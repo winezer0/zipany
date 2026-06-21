@@ -18,7 +18,7 @@
 ### 从源码编译
 
 ```bash
-git clone https://github.com/zipany/zipany.git
+git clone https://github.com/winezer0/zipany.git
 cd zipany
 go build -o zipany .
 ```
